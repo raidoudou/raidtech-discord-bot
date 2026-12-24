@@ -21,6 +21,10 @@ Built for self-hosters, homelabs and the Raidtech ecosystem. 🖥️
 
 ## ✨ Features
 
+![Two messages of the bot: a Seerr request with what is missing season by season, and a season that just arrived in Jellyfin, with the people it concerns](docs/images/messages.png)
+
+<sub>Drawn from the texts the bot sends, with made-up people and series. Its messages are in French.</sub>
+
 ### 📡 Uptime Kuma integration
 
 Keep your infrastructure status visible directly in Discord.
