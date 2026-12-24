@@ -12,7 +12,7 @@ log = logging.getLogger("raidtech.identity")
 LINK_HELP = (
     "Connecte-toi à Jellyfin, puis clique sur **Lier mon Discord**. "
     "Une seule liaison active tout : connexion à Jellyfin avec Discord, "
-    "mentions quand tes séries sortent et statut Discord (RPC)."
+    "mentions quand tes séries sortent, MP quand tes demandes sont dispo et statut Discord (RPC)."
 )
 
 
@@ -53,6 +53,15 @@ class IdentityCog(commands.Cog):
             return [], len(audience)
         return resolve_audience(self.service.directory, audience, self.mutes.muted())
 
+    def dm_target(self, jellyfin_user_id, seerr_user_id):
+        """Discord ID to message privately, or None: verified links only, /notifs off respected."""
+        if self.service is None or not self.service.ready:
+            return None
+        person = self.service.directory.find(jellyfin_user_id, seerr_user_id)
+        if not person or not person.verified or person.discord_id in self.mutes.muted():
+            return None
+        return person.discord_id
+
     # ------------------------------------------------------------ refresh
 
     @tasks.loop(seconds=600)
@@ -85,7 +94,7 @@ class IdentityCog(commands.Cog):
             embed.description = (
                 f"✅ Lié au compte Jellyfin **{person.name or 'inconnu'}**.\n\n"
                 "• Connexion à Jellyfin avec Discord : **active**\n"
-                f"• Mentions quand tes séries sortent : **{'coupées' if muted else 'actives'}** "
+                f"• Mentions des sorties et MP pour tes demandes : **{'coupées' if muted else 'actives'}** "
                 "(`/notifs`)\n"
                 "• Statut Discord (RPC) : à activer ou mettre en pause depuis Jellyfin"
             )
@@ -105,8 +114,8 @@ class IdentityCog(commands.Cog):
 
         await interaction.response.send_message(embed=embed, view=view, ephemeral=True)
 
-    @app_commands.command(name="notifs", description="Activer ou couper les mentions des sorties")
-    @app_commands.describe(etat="on pour être mentionné, off pour ne plus l'être")
+    @app_commands.command(name="notifs", description="Activer ou couper les mentions des sorties et les MP de tes demandes")
+    @app_commands.describe(etat="on pour être prévenu, off pour ne plus l'être")
     @app_commands.choices(etat=[
         app_commands.Choice(name="on", value="on"),
         app_commands.Choice(name="off", value="off"),
@@ -114,8 +123,9 @@ class IdentityCog(commands.Cog):
     async def notifs(self, interaction: discord.Interaction, etat: app_commands.Choice[str]):
         muted = etat.value == "off"
         self.mutes.set_muted(str(interaction.user.id), muted)
-        message = ("🔕 Tu ne seras plus mentionné pour les sorties." if muted
-                   else "🔔 Tu seras mentionné quand un média que tu suis est disponible.")
+        message = ("🔕 Tu ne recevras plus ni mention ni MP pour les sorties." if muted
+                   else "🔔 Tu seras mentionné quand un média que tu suis est disponible, "
+                        "et prévenu en MP pour tes demandes (si ton compte est lié, voir `/lier`).")
         await interaction.response.send_message(message, ephemeral=True)
 
 

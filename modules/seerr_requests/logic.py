@@ -8,7 +8,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 
-from modules.jellyfin_library.logic import ranges, season_label, title_of
+from modules.jellyfin_library.logic import ranges, requested_seasons, season_label, title_of  # noqa: F401
 
 COLOR = {"todo": 0xE5A65A, "waiting": 0x5E9BE8, "done": 0x4CBB7F}
 CINEMA_ONLY_DAYS = 90  # a movie in theaters for longer than this is treated as out digitally
@@ -106,11 +106,6 @@ def movie_line(available: bool, details: dict, today: date) -> tuple[str, str]:
     if not digital and cinema and cinema > (today - timedelta(days=CINEMA_ONLY_DAYS)).isoformat():
         return f"🎬 **Film** : au cinéma depuis le {long_date(cinema)}, pas encore en numérique", "waiting"
     return "⬇️ **Film** : à télécharger", "todo"
-
-
-def requested_seasons(request: dict) -> list[int]:
-    return sorted({int(s["seasonNumber"]) for s in request.get("seasons") or []
-                   if isinstance(s, dict) and s.get("seasonNumber") is not None})
 
 
 def seasons_text(seasons: list[int]) -> str:

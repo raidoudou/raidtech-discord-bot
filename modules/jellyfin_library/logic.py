@@ -320,6 +320,37 @@ def apply_seerr(media: dict, details: dict | None, seerr_public_url: str | None,
         media["seerr_url"] = f"{seerr_public_url.rstrip('/')}/{media_type}/{media['tmdb']}"
 
 
+# ------------------------------------------------------------------ requesters
+
+REQUEST_DECLINED = 3  # Seerr request status
+
+
+def requested_seasons(request: dict) -> list[int]:
+    return sorted({int(s["seasonNumber"]) for s in request.get("seasons") or []
+                   if isinstance(s, dict) and s.get("seasonNumber") is not None})
+
+
+def fulfilled_requests(details: dict | None, seasons: dict[int, int] | None) -> list[tuple[dict, list[int]]]:
+    """Seerr requests answered by this announcement → [(Seerr user, seasons now available)].
+
+    seasons: {season with every aired episode in Jellyfin: episode count}, or None for a movie.
+    A request without season numbers covers the whole series. Same user, several requests: merged.
+    """
+    users: dict[int, dict] = {}
+    ready: dict[int, set[int]] = {}
+    for request in ((details or {}).get("mediaInfo") or {}).get("requests") or []:
+        user = request.get("requestedBy") or {}
+        if user.get("id") is None or request.get("status") == REQUEST_DECLINED:
+            continue
+        wanted = requested_seasons(request)
+        matching = {s for s in seasons or {} if not wanted or s in wanted}
+        if seasons is not None and not matching:
+            continue
+        users[user["id"]] = user
+        ready.setdefault(user["id"], set()).update(matching)
+    return [(user, sorted(ready[user_id])) for user_id, user in users.items()]
+
+
 # ------------------------------------------------------------------ Discord
 
 def title_of(media: dict) -> str:
@@ -386,6 +417,23 @@ def link_buttons(media: dict) -> list[tuple[str, str, str]]:
     if media.get("seerr_url"):
         buttons.append(("Seerr", media["seerr_url"], "🔎"))
     return buttons
+
+
+def build_dm(media: dict, seasons: list[int], counts: dict[int, int]) -> dict:
+    """Embed of the private message sent to someone whose request is now available."""
+    lines = [f"✅ **{season_label(s)}** · {plural(counts[s], 'épisode')} sur Jellyfin" for s in seasons]
+    embed = {
+        "author": {"name": "RAIDTECH  /  TA DEMANDE EST DISPO"},
+        "title": f"{KIND_STYLE[media['kind']][0]} {title_of(media)}"[:256],
+        "description": "\n".join(lines or ["✅ Le film que tu as demandé est sur Jellyfin."])[:4000],
+        "color": 0x4CBB7F,
+        "footer": {"text": "RAIDTECH • /notifs off sur le serveur pour ne plus recevoir ces messages"},
+    }
+    if media.get("jellyfin_url"):
+        embed["url"] = media["jellyfin_url"]
+    if media.get("poster"):
+        embed["thumbnail"] = {"url": media["poster"]}
+    return embed
 
 
 def ping_content(media: dict, mentions, summary: str | None = None) -> str | None:

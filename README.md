@@ -50,7 +50,7 @@ Link Discord once, use it everywhere in Raidtech.
 - Recognizes people through the link already used by JellyfinSecurity and Raidtech RPC (Discord → Authentik → Jellyfin).
 - That single link gives Discord sign-in on Jellyfin, mentions on Discord and Rich Presence.
 - Copies verified Discord IDs into Seerr, so Seerr's own notifications mention the right people.
-- `/lier` shows your link status with a button to link; `/notifs on|off` turns mentions on or off.
+- `/lier` shows your link status with a button to link; `/notifs on|off` turns mentions and private messages on or off.
 
 ### 📺 Media releases (optional)
 
@@ -70,6 +70,7 @@ Announces what arrives in Jellyfin, without flooding the channel.
 - Says what came in: `S02E05 · Title`, `Saison 2 · E01 → E04`, `📦 Saison 2 complète`, `📦 Saisons 1 à 3 complètes`, with a badge (*Nouvelle série*, *Nouvelle saison*, *Saison complète*, *Nouveaux épisodes*).
 - Movie / series / anime styles, poster and backdrop, genres, runtime, rating, quality (4K, HDR), audio and subtitle languages.
 - Pings the people concerned once: Seerr requesters and watchlists, Jellyfin favorites, recent viewers of the series.
+- Sends a private message to Seerr requesters with a verified Discord link when their request is available: once per movie, and once per requested season when all its aired episodes are there (later weekly episodes only mention them in the channel). `/notifs off` turns it off.
 - A replaced file (better version) is not announced again. The first run records the existing library silently.
 
 ### 📥 Seerr requests (optional)
@@ -235,7 +236,7 @@ All settings are loaded from environment variables. See [`.env.example`](.env.ex
 
 These modules only load when configured, so the bot keeps working without them.
 
-**🔗 Identity**: one Discord identity across the Raidtech services. A person counts as *linked* when their Discord account is tied to their Jellyfin account through the same chain as JellyfinSecurity and Raidtech RPC (Discord → Authentik Discord source → Authentik uid → TwoFactorAuth `SsoLinks` → Jellyfin user). That single link enables Discord sign-in on Jellyfin, mentions, and Raidtech RPC. The Discord ID typed in a Seerr profile is used as an unverified fallback, for mentions only. Verified IDs are copied into Seerr so its own notifications mention the right people. A source that fails (Authentik down, broken mount) never unlinks anybody. Commands: `/lier` shows your link status with a button to link, `/notifs on|off` turns mentions on or off.
+**🔗 Identity**: one Discord identity across the Raidtech services. A person counts as *linked* when their Discord account is tied to their Jellyfin account through the same chain as JellyfinSecurity and Raidtech RPC (Discord → Authentik Discord source → Authentik uid → TwoFactorAuth `SsoLinks` → Jellyfin user). That single link enables Discord sign-in on Jellyfin, mentions, and Raidtech RPC. The Discord ID typed in a Seerr profile is used as an unverified fallback, for mentions only. Verified IDs are copied into Seerr so its own notifications mention the right people. A source that fails (Authentik down, broken mount) never unlinks anybody. Commands: `/lier` shows your link status with a button to link, `/notifs on|off` turns mentions and private messages on or off.
 
 | Variable | Description |
 |---|---|
@@ -311,7 +312,7 @@ The Compose file mounts module data outside the container:
 |---|---|---|
 | `./data/uptime_kuma` | `/app/data/uptime_kuma` | Dashboard state and cached branding assets |
 | `./data/roadmap` | `/app/data/roadmap` | SQLite release history |
-| `./data/identity` | `/app/data/identity` | People who turned mentions off (`/notifs off`) |
+| `./data/identity` | `/app/data/identity` | People who turned mentions and private messages off (`/notifs off`) |
 | `./data/media_releases` | `/app/data/media_releases` | Posted announcement messages and their status |
 | `./data/jellyfin_library` | `/app/data/jellyfin_library` | Known Jellyfin items, pending batches and posted messages |
 | `./data/seerr_requests` | `/app/data/seerr_requests` | Posted request messages and their last state |

@@ -10,8 +10,8 @@ import discord
 from discord.ext import commands, tasks
 
 from .logic import (
-    apply_seerr, badge, build_embed, describe, due_groups, link_buttons, normalize, ping_content,
-    season_parts, short_summary, should_merge, stream_info, summary_lines,
+    apply_seerr, badge, build_dm, build_embed, describe, due_groups, fulfilled_requests, link_buttons,
+    normalize, ping_content, season_parts, short_summary, should_merge, stream_info, summary_lines,
 )
 from .sources import Audience, Jellyfin, Seerr
 
@@ -30,6 +30,9 @@ def database(path):
         );
         CREATE TABLE IF NOT EXISTS posts (
             grp TEXT PRIMARY KEY, message_id INTEGER, posted_at TEXT NOT NULL, data TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS dms (
+            discord_id TEXT NOT NULL, media TEXT NOT NULL, PRIMARY KEY (discord_id, media)
         );
         CREATE TABLE IF NOT EXISTS metadata (key TEXT PRIMARY KEY, value TEXT NOT NULL);
     """)
@@ -126,7 +129,7 @@ class JellyfinLibraryCog(commands.Cog):
         apply_seerr(media, details, self.settings.seerr_public_url, "movie")
         audience = await self.audience.compute("movie", media["tmdb"], item_id, details)
         return {"media": media, "audience": audience, "lines": None, "badge": None, "overview": None,
-                "summary": None}
+                "summary": None, "seasons": None, "requests": fulfilled_requests(details, None)}
 
     async def build_series(self, series_id, added, new_series=None):
         series = await self.jellyfin.item(series_id)
@@ -164,9 +167,11 @@ class JellyfinLibraryCog(commands.Cog):
         else:
             overview = ""
         audience = await self.audience.compute("tv", media["tmdb"], series_id, details)
+        seasons = {p.season: sum(1 for s, _ in present if s == p.season) for p in parts if p.complete}
         return {"media": media, "audience": audience, "lines": summary_lines(parts, titles),
                 "badge": badge(parts, new_series), "overview": overview, "summary": short_summary(parts),
-                "new_series": new_series}
+                "new_series": new_series, "seasons": seasons,
+                "requests": fulfilled_requests(details, seasons)}
 
     # ------------------------------------------------------------ discord
 
@@ -195,10 +200,46 @@ class JellyfinLibraryCog(commands.Cog):
         embed = discord.Embed.from_dict(build_embed(
             built["media"], mentions, unlinked, built["lines"], built["badge"], built["overview"]))
         embed.timestamp = datetime.now(timezone.utc)
+        return embed, self.link_view(built["media"]), mentions
+
+    @staticmethod
+    def link_view(media):
         view = discord.ui.View()
-        for label, url, emoji in link_buttons(built["media"]):
+        for label, url, emoji in link_buttons(media):
             view.add_item(discord.ui.Button(label=label, url=url, emoji=emoji))
-        return embed, view, mentions
+        return view
+
+    async def notify_requesters(self, built):
+        """Private message to the people whose Seerr request is now available, once per movie / season.
+
+        Never raises: the announcement is already posted, a failure here must not post it again.
+        """
+        identity = getattr(self.bot, "identity", None)
+        if identity is None:
+            return
+        media = built["media"]
+        for user, seasons in built["requests"]:
+            discord_id = identity.dm_target(user.get("jellyfinUserId"), user["id"])
+            if not discord_id:
+                continue
+            keys = {f"tv:{media['tmdb']}:{s}": s for s in seasons} or {f"movie:{media['tmdb']}": None}
+            sent = {row[0] for row in self.db.execute("SELECT media FROM dms WHERE discord_id=?", (discord_id,))}
+            fresh = {key: season for key, season in keys.items() if key not in sent}
+            if not fresh:
+                continue
+            embed = discord.Embed.from_dict(build_dm(
+                media, [s for s in fresh.values() if s is not None], built["seasons"] or {}))
+            try:
+                target = self.bot.get_user(int(discord_id)) or await self.bot.fetch_user(int(discord_id))
+                await target.send(embed=embed, view=self.link_view(media))
+                log.info("MP envoyé à %s : %s", user.get("displayName") or user["id"], media["title"])
+            except discord.Forbidden:
+                log.info("MP fermés pour %s : %s", user.get("displayName") or user["id"], media["title"])
+            except (discord.HTTPException, aiohttp.ClientError, asyncio.TimeoutError, OSError, ValueError) as exc:
+                log.warning("MP impossible pour %s : %s", user.get("displayName") or user["id"], exc)
+                continue
+            self.db.executemany("INSERT OR IGNORE INTO dms VALUES (?, ?)", [(discord_id, k) for k in fresh])
+            self.db.commit()
 
     async def announce(self, group, now):
         rows = self.db.execute("SELECT episodes FROM pending WHERE grp=?", (group,)).fetchall()
@@ -224,6 +265,7 @@ class JellyfinLibraryCog(commands.Cog):
                 await channel.get_partial_message(post[0]).edit(embed=embed, view=view)
                 self.db.execute("UPDATE posts SET data=? WHERE grp=?", (data, group))
                 log.info("Annonce complétée : %s (%s)", built["media"]["title"], built["summary"])
+                await self.notify_requesters(built)
                 return
             except discord.NotFound:
                 log.warning("Message supprimé pour %s : nouvelle annonce", group)
@@ -234,6 +276,7 @@ class JellyfinLibraryCog(commands.Cog):
                         (group, message.id, now.isoformat(), data))
         log.info("Ajout annoncé : %s%s", built["media"]["title"],
                  f" ({built['summary']})" if built["summary"] else "")
+        await self.notify_requesters(built)
 
     # ------------------------------------------------------------ loop
 

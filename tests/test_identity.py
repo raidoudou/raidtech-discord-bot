@@ -4,6 +4,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from modules.identity import IdentityCog
 from modules.identity.resolver import (
     LinkSourceError, build_directory, resolve_audience, scan_twofactor,
 )
@@ -140,3 +141,15 @@ def test_authentik_outage_keeps_previous_links(tmp_path):
     service._authentik_get = fake_service(tmp_path, {}, [], authentik_down=True)._authentik_get
     asyncio.run(service.refresh())
     assert service.directory.for_discord("111").verified  # nobody is unlinked by an outage
+
+
+def test_dm_target_needs_a_verified_link_and_respects_notifs_off(tmp_path):
+    cog = IdentityCog(SimpleNamespace(settings=SimpleNamespace(identity=None)))
+    cog.service = SimpleNamespace(ready=True, directory=directory())
+    cog.mutes = MuteStore(tmp_path / "identity.db")
+    assert cog.dm_target("aaaa1111", 1) == "111"
+    assert cog.dm_target("bbbb2222", 2) is None  # Discord ID only typed in Seerr
+    assert cog.dm_target(None, 3) is None
+    cog.mutes.set_muted("111", True)
+    assert cog.dm_target("aaaa1111", 1) is None
+    cog.mutes.close()

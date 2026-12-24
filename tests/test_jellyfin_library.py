@@ -7,8 +7,8 @@ import discord
 
 from modules.jellyfin_library import JellyfinLibraryCog, database
 from modules.jellyfin_library.logic import (
-    badge, build_embed, describe, due_groups, normalize, ranges, season_parts, short_summary,
-    should_merge, stream_info, summary_lines,
+    badge, build_embed, describe, due_groups, fulfilled_requests, normalize, ranges, season_parts,
+    short_summary, should_merge, stream_info, summary_lines,
 )
 
 NOW = datetime(2026, 12, 4, 20, 0, tzinfo=timezone.utc)
@@ -291,6 +291,105 @@ def test_cog_announces_a_movie(tmp_path):
         assert len(channel.sent) == 1
         assert channel.sent[0].kwargs["embed"].title == "🎬 Big Buck Bunny (2008)"
         assert channel.sent[0].kwargs["content"].endswith("<@111>")
+        cog.db.close()
+
+    asyncio.run(scenario())
+
+
+# ------------------------------------------------------------------ private messages to requesters
+
+def seerr_request(user_id, seasons=(), status=2):
+    return {"status": status, "seasons": [{"seasonNumber": s} for s in seasons],
+            "requestedBy": {"id": user_id, "displayName": f"u{user_id}", "jellyfinUserId": f"jf{user_id}"}}
+
+
+def details_with(*requests):
+    return {"mediaInfo": {"requests": list(requests)}}
+
+
+def test_fulfilled_requests():
+    def ids(details, seasons):
+        return [(user["id"], ready) for user, ready in fulfilled_requests(details, seasons)]
+
+    assert ids(None, None) == []
+    assert ids(details_with(seerr_request(1), seerr_request(2, status=3)), None) == [(1, [])]  # 2: declined
+    series = details_with(seerr_request(1, [1]), seerr_request(1, [2]), seerr_request(2, [3]), seerr_request(3))
+    assert ids(series, {1: 10, 2: 8}) == [(1, [1, 2]), (3, [1, 2])]
+    assert ids(series, {}) == []  # nothing complete yet
+
+
+class FakeSeerr:
+    def __init__(self, *requests):
+        self.requests = requests
+
+    async def details(self, kind, tmdb):
+        return details_with(*self.requests)
+
+    async def aired(self, tmdb, seasons, today):
+        return {s: {1, 2, 3} for s in seasons}
+
+
+class FakeUser:
+    def __init__(self, error=None):
+        self.received, self.error, self.attempts = [], error, 0
+
+    async def send(self, **kwargs):
+        self.attempts += 1
+        if self.error:
+            raise self.error
+        self.received.append(kwargs)
+
+
+def with_requests(cog, users, *requests):
+    """users: {Seerr id: FakeUser} for the people who can be messaged."""
+    cog.seerr = FakeSeerr(*requests)
+    cog.bot.identity.dm_target = lambda jellyfin_id, seerr_id: str(seerr_id) if seerr_id in users else None
+    cog.bot.get_user = lambda discord_id: users[discord_id]
+
+
+def test_requester_gets_one_dm_once_the_season_is_complete(tmp_path):
+    async def scenario():
+        cog, channel = make_cog(tmp_path)
+        users = {1: FakeUser(), 2: FakeUser()}
+        with_requests(cog, users, seerr_request(1, [1]), seerr_request(2, [2]), seerr_request(3, [1]))
+        await cog.process(NOW)
+
+        cog.jellyfin.changed = [episode("e2", 1, 2)]
+        await cog.process(NOW + timedelta(minutes=1))
+        await cog.process(NOW + timedelta(minutes=20))
+        assert len(channel.sent) == 1 and users[1].received == []  # E03 still missing
+
+        cog.jellyfin.changed.append(episode("e3", 1, 3))  # announced by editing the first message
+        await cog.process(NOW + timedelta(minutes=30))
+        await cog.process(NOW + timedelta(minutes=50))
+        assert len(channel.sent) == 1 and len(users[1].received) == 1
+        embed = users[1].received[0]["embed"]
+        assert embed.title == "📺 Show" and embed.description == "✅ **Saison 1** · 3 épisodes sur Jellyfin"
+        assert users[2].received == []  # asked for another season
+
+        cog.jellyfin.changed.append(episode("e4", 1, 4))  # next weekly episode: no second DM
+        await cog.process(NOW + timedelta(minutes=60))
+        await cog.process(NOW + timedelta(minutes=80))
+        assert len(users[1].received) == 1
+        cog.db.close()
+
+    asyncio.run(scenario())
+
+
+def test_movie_dm_and_failures_do_not_repeat_the_announcement(tmp_path):
+    async def scenario():
+        cog, channel = make_cog(tmp_path)
+        closed = FakeUser(discord.Forbidden(SimpleNamespace(status=403, reason="Forbidden"), "closed"))
+        broken = FakeUser(discord.HTTPException(SimpleNamespace(status=500, reason="Error"), "down"))
+        users = {1: closed, 2: broken, 3: FakeUser()}
+        with_requests(cog, users, *(seerr_request(n) for n in users))
+        await cog.process(NOW)
+        cog.jellyfin.changed = [{"Id": "m2", "Type": "Movie", "ProviderIds": {"Tmdb": "10378"}}]
+        for minutes in (1, 20, 40):
+            await cog.process(NOW + timedelta(minutes=minutes))
+        assert len(channel.sent) == 1
+        assert closed.attempts == broken.attempts == users[3].attempts == 1
+        assert "Le film que tu as demandé" in users[3].received[0]["embed"].description
         cog.db.close()
 
     asyncio.run(scenario())
