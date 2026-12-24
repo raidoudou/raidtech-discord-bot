@@ -252,7 +252,7 @@ At minimum:
 Run the existing Roadmap tests:
 
 ```bash
-python -m unittest test_roadmap.py
+python test_roadmap.py
 ```
 
 Add focused tests for the new module where practical. Prefer mocking external APIs and Discord operations instead of relying on live services.

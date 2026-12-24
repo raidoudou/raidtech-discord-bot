@@ -350,11 +350,11 @@ playwright install --with-deps chromium
 ### Run tests
 
 ```bash
-python -m unittest test_roadmap.py
+python test_roadmap.py
 pip install pytest && python -m pytest -q tests
 ```
 
-Every push to `main` runs the pytest suite in GitHub Actions.
+Every push to `main` runs both in GitHub Actions.
 
 ### Add a module
 
@@ -373,7 +373,7 @@ Read the **[Adding Modules guide](docs/ADDING_MODULES.md)** for a complete walkt
 | Follow logs | `docker compose logs -f` |
 | Restart | `docker compose restart` |
 | Check status | `docker compose ps` |
-| Run tests | `python -m unittest test_roadmap.py` and `python -m pytest -q tests` |
+| Run tests | `python test_roadmap.py` and `python -m pytest -q tests` |
 
 ---
 
