@@ -7,6 +7,12 @@ from config import Settings
 from core.bot import RaidtechBot
 
 
+async def run(bot, token):
+    # Leaving the block closes the bot: modules unloaded, databases, HTTP session and gateway closed.
+    async with bot:
+        await bot.start(token)
+
+
 def main():
     load_dotenv()
 
@@ -19,7 +25,7 @@ def main():
     bot = RaidtechBot(settings)
 
     try:
-        asyncio.run(bot.start(settings.discord_token))
+        asyncio.run(run(bot, settings.discord_token))
     except KeyboardInterrupt:
         logging.info("Arrêt demandé.")
 
