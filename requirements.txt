@@ -2,10 +2,10 @@
 discord.py==2.6.4
 
 # KumaCord
-aiohttp==3.13.3
+aiohttp==3.14.4
 
 # Configuration
-python-dotenv==1.2.1
+python-dotenv==1.2.2
 tzdata==2025.2
 
 # Roadmap Notifier

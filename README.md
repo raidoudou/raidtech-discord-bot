@@ -151,6 +151,7 @@ Raidtech Discord Bot
 │
 ├── compose.yaml
 ├── Dockerfile
+├── constraints.txt           Exact versions of every dependency (generated)
 ├── requirements.txt
 └── .env.example
 ```
@@ -337,7 +338,7 @@ The project targets Python 3.12.
 ```bash
 python -m venv .venv
 source .venv/bin/activate
-pip install -r requirements.txt
+pip install -r requirements.txt -c constraints.txt
 ```
 
 On Windows, activate the environment with:
