@@ -90,6 +90,7 @@ class FakeMessage:
 
     async def reply(self, content, **kwargs):
         self.replies.append(content)
+        self.allowed = kwargs["allowed_mentions"].to_dict()
 
 
 class FakeChannel(discord.abc.Messageable):
@@ -143,6 +144,7 @@ def test_cog_posts_then_edits_and_pings_with_a_reply(tmp_path):
         message = channel.sent[0]
         assert len(message.edits) == 1
         assert message.replies == ["✅ **Show** · S01E05 vient d'arriver sur Jellyfin ! <@111>"]
+        assert message.allowed == {"parse": [], "users": [111]}
 
         await cog.process(payload)  # nothing changed: no new message, edit or ping
         assert len(channel.sent) == 1 and len(message.edits) == 1 and len(message.replies) == 1

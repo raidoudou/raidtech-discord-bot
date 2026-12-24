@@ -87,7 +87,7 @@ Turns each Seerr request into a to-do list (requests are auto-approved and downl
 
 ### 📋 `/a-telecharger`
 
-One private overview of everything left to add: open Seerr requests (what is missing, linked to their message) and calendar releases of the last days that are out but not in Jellyfin. Loaded with Seerr requests or Media releases. Reserved by default to members with *Manage Server* (change it in Server Settings → Integrations).
+One private overview of everything left to add: open Seerr requests (what is missing, linked to their message) and calendar releases of the last days that are out but not in Jellyfin. Loaded with Seerr requests or Media releases. Reserved by default to members with *Manage Server* (change it in Server Settings → Integrations), and only answered in the server of the bot's channels (or `DISCORD_GUILD_ID`).
 
 ### 🧩 Modular by design
 

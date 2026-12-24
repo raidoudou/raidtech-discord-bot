@@ -9,6 +9,7 @@ import aiohttp
 import discord
 from discord.ext import commands, tasks
 
+from core.text import plain
 from modules.jellyfin_library.sources import Jellyfin, Seerr
 
 from .logic import (
@@ -89,7 +90,7 @@ class SeerrRequestsCog(commands.Cog):
             person = identity.service.directory.find(user.get("jellyfin_user_id"), user.get("id"))
             if person and person.discord_id:
                 return f"<@{person.discord_id}>"
-        return f"**{user.get('name') or '?'}**"
+        return f"**{plain(user.get('name')) or '?'}**"
 
     async def channel(self):
         channel = self.bot.get_channel(self.settings.channel_id) or await self.bot.fetch_channel(

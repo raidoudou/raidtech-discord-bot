@@ -3,10 +3,12 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
 log = logging.getLogger("raidtech.identity")
+DISCORD_ID = re.compile(r"[0-9]{15,20}")
 
 
 class LinkSourceError(RuntimeError):
@@ -128,6 +130,9 @@ def build_directory(
         if person.verified:
             continue
         for claimed in person.seerr_discord_ids:
+            if not DISCORD_ID.fullmatch(claimed):  # free text typed in Seerr, it would end up in messages
+                log.warning("Discord ID Seerr invalide pour l'utilisateur Seerr %s : ignoré", person.seerr_user_id)
+                continue
             if claimed in verified_ids:
                 log.warning("Discord ID Seerr de %s déjà lié (vérifié) à un autre compte : ignoré", person.name)
                 continue

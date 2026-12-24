@@ -291,6 +291,8 @@ def test_cog_announces_a_movie(tmp_path):
         assert len(channel.sent) == 1
         assert channel.sent[0].kwargs["embed"].title == "🎬 Big Buck Bunny (2008)"
         assert channel.sent[0].kwargs["content"].endswith("<@111>")
+        allowed = channel.sent[0].kwargs["allowed_mentions"].to_dict()
+        assert allowed == {"parse": [], "users": [111]}  # only the people computed, whatever the text says
         cog.db.close()
 
     asyncio.run(scenario())

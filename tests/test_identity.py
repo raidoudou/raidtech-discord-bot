@@ -11,6 +11,7 @@ from modules.identity.resolver import (
 from modules.identity.service import IdentityService, MuteStore
 
 PROVIDER = "connect-with-discord"
+BOB, DAVE = "222222222222222222", "555555555555555555"
 
 
 def write_user(folder, name, user_id, links):
@@ -33,7 +34,7 @@ def test_scan_twofactor_refuses_an_empty_or_missing_folder(tmp_path):
 
 SEERR_USERS = [
     {"id": 1, "name": "Alice", "jellyfin_user_id": "aaaa1111", "discord_ids": []},
-    {"id": 2, "name": "Bob", "jellyfin_user_id": "bbbb2222", "discord_ids": ["222"]},
+    {"id": 2, "name": "Bob", "jellyfin_user_id": "bbbb2222", "discord_ids": [BOB]},
     {"id": 3, "name": "Mallory", "jellyfin_user_id": None, "discord_ids": ["111"]},  # claims Alice's Discord
     {"id": 4, "name": "Carol", "jellyfin_user_id": "cccc3333", "discord_ids": ["999"]},
 ]
@@ -52,7 +53,7 @@ def test_directory_merges_every_link_source():
     alice = d.find(jellyfin_user_id="AAAA-1111")
     assert (alice.discord_id, alice.verified, alice.seerr_user_id, alice.name) == ("111", True, 1, "Alice")
     bob = d.find(seerr_user_id=2)
-    assert (bob.discord_id, bob.verified) == ("222", False)  # Seerr only: mentions, nothing else
+    assert (bob.discord_id, bob.verified) == (BOB, False)  # Seerr only: mentions, nothing else
     carol = d.find(jellyfin_user_id="cccc3333")
     assert (carol.discord_id, carol.verified, carol.seerr_discord_ids) == ("333", True, ["999"])  # verified wins
     mallory = d.find(seerr_user_id=3)
@@ -70,7 +71,7 @@ def test_resolve_audience_dedupes_mutes_and_counts_unlinked():
         {"jellyfin_user_id": "dddd4444", "seerr_user_id": None, "reasons": ["watching"]},
     ]
     mentions, unlinked = resolve_audience(directory(), audience, muted={"333"})
-    assert mentions == [("111", ["requested", "watching"]), ("222", ["watchlist"])]
+    assert mentions == [("111", ["requested", "watching"]), (BOB, ["watchlist"])]
     assert unlinked == 1
 
 
@@ -133,9 +134,9 @@ def test_seerr_discord_ids_reads_both_api_versions():
 
 def test_unverified_person_gets_the_first_seerr_id_nobody_verified():
     d = build_directory({"uid-a": "aaaa1111"}, {"111": "uid-a"}, [
-        {"id": 5, "name": "Dave", "jellyfin_user_id": "dddd4444", "discord_ids": ["111", "555", "666"]}])
+        {"id": 5, "name": "Dave", "jellyfin_user_id": "dddd4444", "discord_ids": ["111", "<@&42>", DAVE, "666"]}])
     dave = d.find(seerr_user_id=5)
-    assert (dave.discord_id, dave.verified) == ("555", False)
+    assert (dave.discord_id, dave.verified) == (DAVE, False)
 
 
 @pytest.mark.parametrize("before, after", [
@@ -183,3 +184,11 @@ def test_dm_target_needs_a_verified_link_and_respects_notifs_off(tmp_path):
     cog.mutes.set_muted("111", True)
     assert cog.dm_target("aaaa1111", 1) is None
     cog.mutes.close()
+
+
+@pytest.mark.parametrize("typed", [
+    "123", "abc", "1> @everyone <@1", "&222222222222222222", "2222222222222222222222", "٢٢٢٢٢٢٢٢٢٢٢٢٢٢٢٢٢٢"])
+def test_free_text_typed_as_discord_id_in_seerr_is_ignored(typed):
+    d = build_directory({}, {}, [{"id": 5, "name": "Dave", "jellyfin_user_id": None, "discord_ids": [typed]}])
+    assert d.find(seerr_user_id=5).discord_id is None
+    assert resolve_audience(d, [{"seerr_user_id": 5, "reasons": ["requested"]}], set()) == ([], 1)

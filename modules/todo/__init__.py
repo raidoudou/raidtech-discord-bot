@@ -15,6 +15,15 @@ class TodoCog(commands.Cog):
     def __init__(self, bot: commands.Bot):
         self.bot = bot
 
+    def home_guilds(self) -> set[int]:
+        """Servers this bot works for: DISCORD_GUILD_ID, or the ones of its configured channels."""
+        settings = self.bot.settings
+        if settings.guild_id:
+            return {settings.guild_id}
+        channels = [self.bot.get_channel(module.channel_id)
+                    for module in (settings.seerr_requests, settings.media_releases) if module is not None]
+        return {channel.guild.id for channel in channels if getattr(channel, "guild", None)}
+
     async def gather(self):
         requests = releases = None
         seerr = self.bot.get_cog("SeerrRequestsCog")
@@ -35,6 +44,10 @@ class TodoCog(commands.Cog):
     @app_commands.default_permissions(manage_guild=True)
     @app_commands.guild_only()
     async def a_telecharger(self, interaction: discord.Interaction):
+        # Global commands show up in every server the bot is in: its admins must not read our requests.
+        if interaction.guild_id not in self.home_guilds():
+            await interaction.response.send_message("Cette commande n'est pas disponible ici.", ephemeral=True)
+            return
         await interaction.response.defer(ephemeral=True, thinking=True)
         requests, releases = await self.gather()
         embed = build_embed(requests, releases, interaction.guild_id)
