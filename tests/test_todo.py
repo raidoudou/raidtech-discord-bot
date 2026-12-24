@@ -7,6 +7,7 @@ import discord
 
 from modules.media_releases import MediaReleasesCog, database as releases_db
 from modules.seerr_requests import SeerrRequestsCog, database as requests_db
+from modules.todo import TodoCog
 from modules.todo.logic import build_embed
 
 NOW = datetime(2026, 12, 4, 20, 0, tzinfo=timezone.utc)
@@ -90,3 +91,42 @@ def test_outstanding_releases(tmp_path):
         cog.db.close()
 
     asyncio.run(scenario())
+
+
+class FakeInteraction:
+    def __init__(self, guild_id):
+        self.guild_id, self.refused, self.sent = guild_id, [], []
+        self.response = SimpleNamespace(defer=self.defer, send_message=self.refuse)
+        self.followup = SimpleNamespace(send=self.send)
+
+    async def defer(self, **kwargs):
+        pass
+
+    async def refuse(self, text, **kwargs):
+        assert kwargs["ephemeral"]
+        self.refused.append(text)
+
+    async def send(self, **kwargs):
+        self.sent.append(kwargs)
+
+
+def test_a_telecharger_only_answers_in_the_home_server():
+    def run(guild_id, configured=None, channel=SimpleNamespace(guild=SimpleNamespace(id=1))):
+        settings = SimpleNamespace(guild_id=configured, media_releases=None,
+                                   seerr_requests=SimpleNamespace(channel_id=2))
+        cog = TodoCog(SimpleNamespace(settings=settings, get_channel=lambda _id: channel))
+        read = []
+
+        async def gather():
+            read.append(True)
+            return [], []
+
+        cog.gather, cog.bot.get_cog = gather, lambda name: None
+        interaction = FakeInteraction(guild_id)
+        asyncio.run(TodoCog.a_telecharger.callback(cog, interaction))
+        assert bool(read) == bool(interaction.sent) != bool(interaction.refused)
+        return bool(interaction.sent)
+
+    assert run(1) and not run(9)                              # server of the configured channel
+    assert run(5, configured=5) and not run(1, configured=5)  # DISCORD_GUILD_ID wins
+    assert not run(1, channel=None)                           # unknown: refuse

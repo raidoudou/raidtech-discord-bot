@@ -9,6 +9,8 @@ import aiohttp
 import discord
 from discord.ext import commands, tasks
 
+from core.text import only_users
+
 from .logic import (
     apply_seerr, badge, build_dm, build_embed, describe, due_groups, fulfilled_requests, link_buttons,
     normalize, ping_content, season_parts, short_summary, should_merge, stream_info, summary_lines,
@@ -269,7 +271,7 @@ class JellyfinLibraryCog(commands.Cog):
                 return
             except discord.NotFound:
                 log.warning("Message supprimé pour %s : nouvelle annonce", group)
-        allowed = discord.AllowedMentions(users=True, roles=False, everyone=False)
+        allowed = only_users(mentions)
         message = await channel.send(content=ping_content(built["media"], mentions, built["summary"]),
                                      embed=embed, view=view, allowed_mentions=allowed)
         self.db.execute("INSERT OR REPLACE INTO posts VALUES (?, ?, ?, ?)",

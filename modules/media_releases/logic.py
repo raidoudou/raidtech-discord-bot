@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
+from core.text import plain
 from modules.identity.resolver import mention_lines  # noqa: F401 (re-exported)
 
 STATUS_TEXT = {
@@ -92,7 +93,7 @@ def build_embed(event: dict, status: str, mentions, unlinked: int, tz: str) -> d
     embed = {
         "author": {"name": "RAIDTECH  /  SORTIES"},
         "title": f"{icon} {event.get('title') or 'Sortie'}"[:256],
-        "description": f"**{event.get('subtitle') or ''}**" + (f"\n\n{overview}" if overview else ""),
+        "description": f"**{plain(event.get('subtitle'))}**" + (f"\n\n{overview}" if overview else ""),
         "color": STATUS_COLOR[status],
         "fields": [
             {"name": "SORTIE", "value": f"📅 <t:{release_timestamp(event['date'], tz)}:D>", "inline": True},
@@ -123,7 +124,7 @@ def link_buttons(event: dict, status: str, calendar_url: str | None) -> list[tup
 
 
 def role_ping_content(event: dict, status: str, role_id: int) -> str:
-    label = f"**{event.get('title')}** · {event.get('short')}"
+    label = f"**{plain(event.get('title'))}** · {plain(event.get('short'))}"
     if status == "missing":
         return f"⚠️ <@&{role_id}> {label} est toujours absent de Jellyfin."
     day = date.fromisoformat(event["date"]).strftime("%d/%m")
@@ -134,5 +135,5 @@ def ping_content(event: dict, mentions, announce: bool) -> str | None:
     if not mentions:
         return None
     who = " ".join(f"<@{discord_id}>" for discord_id, _ in mentions)
-    label = f"**{event.get('title')}** · {event.get('short')}"
+    label = f"**{plain(event.get('title'))}** · {plain(event.get('short'))}"
     return f"🔔 {label} est dispo ! {who}" if announce else f"✅ {label} vient d'arriver sur Jellyfin ! {who}"

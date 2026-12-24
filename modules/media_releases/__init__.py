@@ -6,6 +6,8 @@ import aiohttp
 import discord
 from discord.ext import commands, tasks
 
+from core.text import only_users
+
 from .logic import Record, build_embed, link_buttons, ping_content, plan, role_ping_content, status_of
 
 log = logging.getLogger("raidtech.media_releases")
@@ -127,8 +129,7 @@ class MediaReleasesCog(commands.Cog):
         role_id = getattr(self.settings, "role_id", None)
         role_text = role_ping_content(event, status, role_id) if action.role_ping and role_id else None
         user_ping = action.ping and self.ping_users
-        allowed = discord.AllowedMentions(
-            users=True, roles=[discord.Object(role_id)] if role_id else False, everyone=False)
+        allowed = only_users(mentions, roles=[discord.Object(role_id)] if role_id else False)
 
         if action.kind == "post":
             content = role_text or (ping_content(event, mentions, announce=True) if user_ping else None)

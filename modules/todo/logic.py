@@ -3,6 +3,8 @@ from __future__ import annotations
 
 from datetime import date
 
+from core.text import plain
+
 LIMIT = 3900  # embed description is capped at 4096
 
 
@@ -13,7 +15,7 @@ def message_link(guild_id, item) -> str | None:
 
 
 def linked(title: str, url: str | None) -> str:
-    title = title.replace("[", "(").replace("]", ")")
+    title = plain(title.replace("[", "(").replace("]", ")"))
     return f"[{title}]({url})" if url else title
 
 

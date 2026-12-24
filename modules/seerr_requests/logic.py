@@ -8,6 +8,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 
+from core.text import plain
 from modules.jellyfin_library.logic import ranges, requested_seasons, season_label, title_of  # noqa: F401
 
 COLOR = {"todo": 0xE5A65A, "waiting": 0x5E9BE8, "done": 0x4CBB7F}
@@ -147,5 +148,5 @@ def link_buttons(media: dict) -> list[tuple[str, str, str]]:
 def role_ping(role_id: int | None, media: dict, seasons: list[int], requester_name: str) -> str | None:
     if not role_id:
         return None
-    what = f"**{media['title']}**" + (f" · {seasons_text(seasons)}" if seasons else "")
-    return f"📥 <@&{role_id}> Nouvelle demande : {what} (par {requester_name})"
+    what = f"**{plain(media['title'])}**" + (f" · {seasons_text(seasons)}" if seasons else "")
+    return f"📥 <@&{role_id}> Nouvelle demande : {what} (par {plain(requester_name)})"

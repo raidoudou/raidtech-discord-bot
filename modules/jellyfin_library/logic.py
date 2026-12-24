@@ -8,6 +8,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
+from core.text import plain
 from modules.identity.resolver import mention_lines, norm_guid
 
 # kind -> (icon, label, color)
@@ -186,7 +187,7 @@ def summary_lines(parts: list[SeasonPart], titles: dict[tuple[int, int], str]) -
             for index, number in enumerate(part.added):
                 title = titles.get((part.season, number))
                 code = f"S{part.season:02d}E{number:02d}"
-                line = f"**{code}**" + (f" · {title}" if title else "")
+                line = f"**{code}**" + (f" · {plain(title)}" if title else "")
                 lines.append(line + (done if index == len(part.added) - 1 else ""))
         else:
             lines.append(f"**{season_label(part.season)}** · {ranges(part.added)}{done}")
@@ -440,5 +441,5 @@ def ping_content(media: dict, mentions, summary: str | None = None) -> str | Non
     if not mentions:
         return None
     who = " ".join(f"<@{discord_id}>" for discord_id, _ in mentions)
-    label = f"**{media['title']}**" + (f" · {summary}" if summary else "")
+    label = f"**{plain(media['title'])}**" + (f" · {summary}" if summary else "")
     return f"🔔 {label} est dispo sur Jellyfin ! {who}"
