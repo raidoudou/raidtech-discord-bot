@@ -88,8 +88,8 @@ class SeerrRequestsCog(commands.Cog):
         identity = getattr(self.bot, "identity", None)
         if identity is not None and identity.service is not None:
             person = identity.service.directory.find(user.get("jellyfin_user_id"), user.get("id"))
-            if person and person.discord_id:
-                return f"<@{person.discord_id}>"
+            if person and person.mention_id:
+                return f"<@{person.mention_id}>"
         return f"**{plain(user.get('name')) or '?'}**"
 
     async def channel(self):

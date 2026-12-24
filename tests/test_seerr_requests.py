@@ -5,6 +5,7 @@ from types import SimpleNamespace
 
 import discord
 
+from modules.identity.resolver import Person
 from modules.seerr_requests import SeerrRequestsCog, database
 from modules.seerr_requests.logic import (
     build_embed, movie_line, role_ping, season_line, season_status, series_state,
@@ -135,7 +136,7 @@ def make_cog(tmp_path):
     settings = SimpleNamespace(
         db_path=Path(tmp_path) / "s.db", channel_id=1, role_id=42, refresh_minutes=10, track_days=60,
         seerr_public_url="https://seerr.test", jellyfin_public_url="https://jf.test")
-    person = SimpleNamespace(discord_id="111")
+    person = SimpleNamespace(mention_id="111")
     identity = SimpleNamespace(service=SimpleNamespace(directory=SimpleNamespace(find=lambda j, s: person)))
     bot = SimpleNamespace(settings=SimpleNamespace(timezone="Europe/Paris", seerr_requests=settings),
                           identity=identity, get_channel=lambda _id: channel)
@@ -176,3 +177,12 @@ def test_cog_posts_new_requests_and_follows_them(tmp_path):
         cog.db.close()
 
     asyncio.run(scenario())
+
+
+def test_requester_is_only_mentioned_with_a_verified_link(tmp_path):
+    cog, _ = make_cog(tmp_path)
+    for verified, shown in ((True, "<@111>"), (False, "**Raid**")):
+        person = Person(discord_id="111", verified=verified)
+        cog.bot.identity.service.directory.find = lambda j, s, person=person: person
+        assert cog.requester({"id": 3, "name": "Raid"}) == shown
+    cog.db.close()
