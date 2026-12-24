@@ -8,7 +8,7 @@ from pathlib import Path
 
 import aiohttp
 
-from .resolver import Directory, LinkSourceError, build_directory, norm_guid, scan_twofactor
+from .resolver import Directory, LinkSourceError, build_directory, norm_guid, scan_twofactor, seerr_discord_ids
 
 log = logging.getLogger("raidtech.identity")
 TIMEOUT = aiohttp.ClientTimeout(total=30)
@@ -120,7 +120,7 @@ class IdentityService:
                 "id": int(user["id"]),
                 "name": user.get("displayName") or user.get("jellyfinUsername") or user.get("username") or "",
                 "jellyfin_user_id": norm_guid(user.get("jellyfinUserId")) or None,
-                "discord_id": settings.get("discordId"),
+                "discord_ids": seerr_discord_ids(settings),
             })
         self._seerr_users = result
 
@@ -129,14 +129,23 @@ class IdentityService:
         for person in directory.people:
             if not (person.verified and person.seerr_user_id is not None):
                 continue
-            if person.seerr_discord_id == person.discord_id:
+            if person.discord_id in person.seerr_discord_ids:
                 continue
             path = f"user/{person.seerr_user_id}/settings/notifications"
             try:
                 settings = await self._seerr("GET", path)
-                settings["discordId"] = person.discord_id
-                await self._seerr("POST", path, json=settings)
-                person.seerr_discord_id = person.discord_id
+                if "discordIds" in settings:
+                    # Keep the other accounts the person may have added themselves.
+                    settings["discordIds"] = [*seerr_discord_ids(settings), person.discord_id]
+                else:
+                    settings["discordId"] = person.discord_id
+                saved = seerr_discord_ids(await self._seerr("POST", path, json=settings))
+                if person.discord_id not in saved:
+                    # Seerr ignores fields it doesn't know and still answers 200.
+                    log.warning("Seerr n'a pas enregistré le Discord ID de %s (API modifiée ?)",
+                                person.name or person.seerr_user_id)
+                    continue
+                person.seerr_discord_ids = saved
                 log.info("Discord ID synchronisé dans Seerr pour %s", person.name or person.seerr_user_id)
             except (aiohttp.ClientError, asyncio.TimeoutError) as exc:
                 log.warning("Synchronisation Seerr impossible pour %s : %s", person.seerr_user_id, exc)

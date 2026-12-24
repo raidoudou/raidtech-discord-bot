@@ -13,6 +13,12 @@ class LinkSourceError(RuntimeError):
     """A link source could not be read reliably: keep the previous data instead of unlinking."""
 
 
+def seerr_discord_ids(settings: dict) -> list[str]:
+    """Discord IDs of a Seerr user: a `discordIds` list since Seerr 3.3, a single `discordId` before."""
+    values = settings["discordIds"] if "discordIds" in settings else [settings.get("discordId")]
+    return [str(value).strip() for value in values or [] if str(value or "").strip()]
+
+
 def norm_guid(value) -> str:
     """Jellyfin ids show up with and without dashes depending on the endpoint."""
     return str(value or "").replace("-", "").lower()
@@ -51,7 +57,7 @@ class Person:
     seerr_user_id: int | None = None
     discord_id: str | None = None
     verified: bool = False          # linked through Authentik + JellyfinSecurity
-    seerr_discord_id: str | None = None  # what Seerr currently stores
+    seerr_discord_ids: list[str] = field(default_factory=list)  # what Seerr currently stores
 
     @property
     def level(self) -> str:
@@ -90,7 +96,7 @@ def build_directory(
 ) -> Directory:
     """Merge every link source into one person per account.
 
-    seerr_users items: {"id", "name", "jellyfin_user_id", "discord_id"}.
+    seerr_users items: {"id", "name", "jellyfin_user_id", "discord_ids"}.
     A verified link always wins over a Discord ID typed in Seerr, and a Discord account can only
     belong to one person: an unverified claim on a verified Discord ID is ignored.
     """
@@ -118,14 +124,15 @@ def build_directory(
             f"seerr:{user['id']}", Person())
         person.seerr_user_id = int(user["id"])
         person.name = person.name or user.get("name") or ""
-        claimed = str(user.get("discord_id") or "").strip() or None
-        person.seerr_discord_id = claimed
-        if person.verified or not claimed:
+        person.seerr_discord_ids = list(user.get("discord_ids") or [])
+        if person.verified:
             continue
-        if claimed in verified_ids:
-            log.warning("Discord ID Seerr de %s déjà lié (vérifié) à un autre compte : ignoré", person.name)
-            continue
-        person.discord_id = claimed
+        for claimed in person.seerr_discord_ids:
+            if claimed in verified_ids:
+                log.warning("Discord ID Seerr de %s déjà lié (vérifié) à un autre compte : ignoré", person.name)
+                continue
+            person.discord_id = claimed
+            break
 
     return Directory(list(people.values()))
 

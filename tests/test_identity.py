@@ -6,7 +6,7 @@ import pytest
 
 from modules.identity import IdentityCog
 from modules.identity.resolver import (
-    LinkSourceError, build_directory, resolve_audience, scan_twofactor,
+    LinkSourceError, build_directory, resolve_audience, scan_twofactor, seerr_discord_ids,
 )
 from modules.identity.service import IdentityService, MuteStore
 
@@ -32,10 +32,10 @@ def test_scan_twofactor_refuses_an_empty_or_missing_folder(tmp_path):
 
 
 SEERR_USERS = [
-    {"id": 1, "name": "Alice", "jellyfin_user_id": "aaaa1111", "discord_id": None},
-    {"id": 2, "name": "Bob", "jellyfin_user_id": "bbbb2222", "discord_id": "222"},
-    {"id": 3, "name": "Mallory", "jellyfin_user_id": None, "discord_id": "111"},  # claims Alice's Discord
-    {"id": 4, "name": "Carol", "jellyfin_user_id": "cccc3333", "discord_id": "999"},
+    {"id": 1, "name": "Alice", "jellyfin_user_id": "aaaa1111", "discord_ids": []},
+    {"id": 2, "name": "Bob", "jellyfin_user_id": "bbbb2222", "discord_ids": ["222"]},
+    {"id": 3, "name": "Mallory", "jellyfin_user_id": None, "discord_ids": ["111"]},  # claims Alice's Discord
+    {"id": 4, "name": "Carol", "jellyfin_user_id": "cccc3333", "discord_ids": ["999"]},
 ]
 
 
@@ -54,7 +54,7 @@ def test_directory_merges_every_link_source():
     bob = d.find(seerr_user_id=2)
     assert (bob.discord_id, bob.verified) == ("222", False)  # Seerr only: mentions, nothing else
     carol = d.find(jellyfin_user_id="cccc3333")
-    assert (carol.discord_id, carol.verified, carol.seerr_discord_id) == ("333", True, "999")  # verified wins
+    assert (carol.discord_id, carol.verified, carol.seerr_discord_ids) == ("333", True, ["999"])  # verified wins
     mallory = d.find(seerr_user_id=3)
     assert mallory.discord_id is None  # can't hijack a verified Discord account
     assert d.for_discord("111") is alice
@@ -94,6 +94,7 @@ def config(tmp_path, **overrides):
 
 
 def fake_service(tmp_path, seerr_settings, posted, authentik_down=False):
+    """Like the real API, the fake Seerr only stores the fields it already knows."""
     service = IdentityService(session=None, config=config(tmp_path))
 
     async def authentik(path, params=None):
@@ -112,7 +113,7 @@ def fake_service(tmp_path, seerr_settings, posted, authentik_down=False):
         if path == "user/1/settings/notifications":
             if method == "POST":
                 posted.append(kwargs["json"])
-                seerr_settings.update(kwargs["json"])
+                seerr_settings.update({k: v for k, v in kwargs["json"].items() if k in seerr_settings})
             return dict(seerr_settings)
         raise AssertionError(path)
 
@@ -121,16 +122,45 @@ def fake_service(tmp_path, seerr_settings, posted, authentik_down=False):
     return service
 
 
-def test_refresh_pushes_verified_discord_id_into_seerr_once(tmp_path):
+def test_seerr_discord_ids_reads_both_api_versions():
+    assert seerr_discord_ids({"discordIds": ["1", " 2 ", ""]}) == ["1", "2"]
+    assert seerr_discord_ids({"discordIds": []}) == []
+    assert seerr_discord_ids({"discordIds": None}) == []
+    assert seerr_discord_ids({"discordId": "1"}) == ["1"]
+    assert seerr_discord_ids({"discordId": None}) == []
+    assert seerr_discord_ids({}) == []
+
+
+def test_unverified_person_gets_the_first_seerr_id_nobody_verified():
+    d = build_directory({"uid-a": "aaaa1111"}, {"111": "uid-a"}, [
+        {"id": 5, "name": "Dave", "jellyfin_user_id": "dddd4444", "discord_ids": ["111", "555", "666"]}])
+    dave = d.find(seerr_user_id=5)
+    assert (dave.discord_id, dave.verified) == ("555", False)
+
+
+@pytest.mark.parametrize("before, after", [
+    ({"discordIds": []}, {"discordIds": ["111"]}),                # Seerr 3.3+
+    ({"discordIds": ["999"]}, {"discordIds": ["999", "111"]}),    # keeps the person's other account
+    ({"discordId": ""}, {"discordId": "111"}),                    # older Seerr / Jellyseerr
+])
+def test_refresh_pushes_verified_discord_id_into_seerr_once(tmp_path, before, after):
     write_user(tmp_path, "a", "aaaa1111", [{"ProviderId": PROVIDER, "Subject": "uid-a"}])
-    settings = {"discordId": "", "discordEnabled": True, "emailEnabled": False}
     posted = []
-    service = fake_service(tmp_path, settings, posted)
+    service = fake_service(tmp_path, {**before, "discordEnabled": True, "emailEnabled": False}, posted)
     asyncio.run(service.refresh())
-    assert posted == [{"discordId": "111", "discordEnabled": True, "emailEnabled": False}]
+    assert posted == [{**after, "discordEnabled": True, "emailEnabled": False}]
     assert service.directory.for_discord("111").verified
     asyncio.run(service.refresh())
     assert len(posted) == 1  # already in sync
+
+
+def test_refresh_warns_when_seerr_does_not_keep_the_id(tmp_path, caplog):
+    write_user(tmp_path, "a", "aaaa1111", [{"ProviderId": PROVIDER, "Subject": "uid-a"}])
+    service = fake_service(tmp_path, {"emailEnabled": False}, [])  # field renamed again
+    with caplog.at_level("INFO", logger="raidtech.identity"):
+        asyncio.run(service.refresh())
+    assert "n'a pas enregistré le Discord ID de Alice" in caplog.text
+    assert "synchronisé dans Seerr" not in caplog.text
 
 
 def test_authentik_outage_keeps_previous_links(tmp_path):
