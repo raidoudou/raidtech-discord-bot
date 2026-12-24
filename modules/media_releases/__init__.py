@@ -23,6 +23,8 @@ def database(path):
             updated_at TEXT NOT NULL
         )
     """)
+    # Releases Discord refused: retried until they go through or leave the calendar feed.
+    db.execute("CREATE TABLE IF NOT EXISTS failed (event_id TEXT PRIMARY KEY, failed_at TEXT NOT NULL)")
     db.execute("CREATE TABLE IF NOT EXISTS metadata (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
     db.commit()
     return db
@@ -70,6 +72,15 @@ class MediaReleasesCog(commands.Cog):
             ON CONFLICT(event_id) DO UPDATE SET message_id=COALESCE(excluded.message_id, posts.message_id),
             status=excluded.status, pinged=MAX(posts.pinged, excluded.pinged), updated_at=excluded.updated_at
         """, (event_id, message_id, status, int(pinged), datetime.now(timezone.utc).isoformat()))
+        self.db.execute("DELETE FROM failed WHERE event_id=?", (event_id,))
+        self.db.commit()
+
+    def failed(self):
+        return {row[0] for row in self.db.execute("SELECT event_id FROM failed")}
+
+    def save_failure(self, event_id):
+        self.db.execute("INSERT OR IGNORE INTO failed VALUES (?, ?)",
+                        (event_id, datetime.now(timezone.utc).isoformat()))
         self.db.commit()
 
     # ------------------------------------------------------------ calendar
@@ -155,13 +166,19 @@ class MediaReleasesCog(commands.Cog):
             return
         initialized = self.initialized()
         actions = plan(payload["events"], self.records(), payload["today"], initialized,
-                       self.settings.lookback_days)
+                       self.settings.lookback_days, self.failed())
         for action in actions:
             try:
                 await self.execute(action, payload.get("calendar_url"))
-            except (discord.HTTPException, RuntimeError):
-                # State untouched: the same action is retried on the next poll.
-                log.exception("Échec Discord pour %s", action.event.get("id"))
+            except (discord.HTTPException, RuntimeError) as exc:
+                # The same action is retried on the next poll, even past the lookback window.
+                if action.kind == "post":
+                    self.save_failure(action.event["id"])
+                if isinstance(exc, discord.Forbidden):
+                    log.error("Permission refusée dans le salon %s pour %s (%s) : nouvel essai au prochain passage",
+                              self.settings.channel_id, action.event["id"], exc)
+                else:
+                    log.exception("Échec Discord pour %s", action.event["id"])
         if not initialized:
             self.db.execute("INSERT OR IGNORE INTO metadata VALUES ('initialized', '1')")
             self.db.commit()

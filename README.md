@@ -248,7 +248,7 @@ These modules only load when configured, so the bot keeps working without them.
 | `DISCORD_LINK_URL` | Link page shown by `/lier` (Jellyfin preferences, where the RPC panel lives) |
 | `IDENTITY_REFRESH_SECONDS` | Refresh interval (default: `600`) |
 
-**📺 Media releases**: posts each release from [Raidtech Calendar](https://github.com/raidoudou/raidtech-calendar) in a channel, as one message that is edited as it moves from *pending* to *available in Jellyfin* (or *missing*). People who requested the media on Seerr, have it in their watchlist or favorites, or watched the series recently are pinged once, when it becomes available (by Jellyfin library instead when that module is on). The role in `MEDIA_RELEASES_ROLE_ID` is pinged when a release is out but not in Jellyfin yet, and again when it goes missing. The first run never floods the channel with the backlog.
+**📺 Media releases**: posts each release from [Raidtech Calendar](https://github.com/raidoudou/raidtech-calendar) in a channel, as one message that is edited as it moves from *pending* to *available in Jellyfin* (or *missing*). People who requested the media on Seerr, have it in their watchlist or favorites, or watched the series recently are pinged once, when it becomes available (by Jellyfin library instead when that module is on). The role in `MEDIA_RELEASES_ROLE_ID` is pinged when a release is out but not in Jellyfin yet, and again when it goes missing. The first run never floods the channel with the backlog. A release Discord refuses (missing permission, outage) is retried until it goes through or leaves the calendar feed (7 days).
 
 | Variable | Description |
 |---|---|
@@ -297,7 +297,7 @@ The bot only needs to read Discord connections and user ids.
 > [!IMPORTANT]
 > If the service account is not in the group, Authentik does not fail: it returns empty lists. The log then says `0 liés (vérifiés)` although people did link their account.
 
-The bot's Discord role needs, in the announcement channel: *View Channel*, *Send Messages*, *Embed Links* and *Read Message History*. If `/lier` does not show up, re-invite the bot with the `applications.commands` scope.
+The bot's Discord role needs, in the announcement channel: *View Channel*, *Send Messages*, *Embed Links* and *Read Message History*. The bot checks every configured channel at startup and logs what is missing (`raidtech.permissions`). If `/lier` does not show up, re-invite the bot with the `applications.commands` scope.
 
 Channel IDs have fallback values in `config.py`. Set your own IDs in `.env` when deploying to another Discord server.
 

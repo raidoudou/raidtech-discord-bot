@@ -188,3 +188,29 @@ def test_cog_waits_for_the_identity_directory(tmp_path):
         cog.db.close()
 
     asyncio.run(scenario())
+
+
+def test_refused_release_is_posted_later_even_past_the_lookback(tmp_path):
+    async def scenario():
+        cog, channel = make_cog(tmp_path)
+        send = channel.send
+
+        async def refuse(*args, **kwargs):
+            raise discord.Forbidden(SimpleNamespace(status=403, reason="Forbidden"), "Missing Permissions")
+
+        channel.send = refuse
+        payload = {"today": TODAY, "events": [event(), event("old", "2026-12-01")]}
+        await cog.process(payload)
+        assert cog.records().keys() == {"old"} and cog.failed() == {"tv-1-s1-e5"}
+
+        payload["today"] = "2026-12-09"  # permission fixed 5 days later
+        await cog.process(payload)
+        assert channel.sent == []
+        channel.send = send
+        await cog.process(payload)
+        await cog.process(payload)
+        assert len(channel.sent) == 1 and cog.failed() == set()
+        assert cog.records()["tv-1-s1-e5"].message_id == 1000
+        cog.db.close()
+
+    asyncio.run(scenario())

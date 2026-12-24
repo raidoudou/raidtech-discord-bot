@@ -48,11 +48,12 @@ class Action:
 
 
 def plan(events: list[dict], records: dict[str, Record], today: str, initialized: bool,
-         lookback_days: int) -> list[Action]:
+         lookback_days: int, retry: frozenset[str] | set[str] = frozenset()) -> list[Action]:
     """Decide what to post, edit or just remember.
 
     - Only released items (date ≤ today) are announced, one message each.
     - On the very first run, older releases are remembered silently (no backlog flood).
+    - `retry`: events whose post failed. They are still owed a message, however old they are now.
     - People are pinged once, when the item is actually watchable (available).
     - The admin role is pinged when a release is out but not in Jellyfin, and again if it goes missing.
     """
@@ -64,7 +65,8 @@ def plan(events: list[dict], records: dict[str, Record], today: str, initialized
         status = status_of(event)
         record = records.get(event["id"])
         if record is None:
-            if (not initialized and event["date"] < today) or event["date"] < oldest:
+            too_old = (not initialized and event["date"] < today) or event["date"] < oldest
+            if too_old and event["id"] not in retry:
                 actions.append(Action("silent", event, status))
             else:
                 actions.append(Action("post", event, status, ping=status == "available",

@@ -6,6 +6,8 @@ from discord.ext import commands
 
 from config import Settings
 
+from .permissions import check_channels
+
 
 log = logging.getLogger("raidtech.bot")
 
@@ -79,6 +81,7 @@ class RaidtechBot(commands.Bot):
             self.user,
             self.user.id,
         )
+        await check_channels(self)
 
     async def close(self):
         log.info("Arrêt du bot Raidtech...")
