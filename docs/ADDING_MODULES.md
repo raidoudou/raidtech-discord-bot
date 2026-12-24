@@ -228,7 +228,7 @@ Then use a path such as `/app/data/my_module/state.json` in the module configura
 
 If the module needs an external Python package:
 
-1. Add a pinned or deliberately constrained version to `requirements.txt`.
+1. Add a pinned or deliberately constrained version to `requirements.txt`, then regenerate `constraints.txt` with `uv pip compile requirements.txt --universal --python-version 3.12 -o constraints.txt` (add `--upgrade` to also refresh transitive versions).
 2. Rebuild the Docker image.
 3. Update the README if the dependency introduces a new setup requirement.
 
