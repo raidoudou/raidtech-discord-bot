@@ -4,6 +4,8 @@ import discord
 from discord import app_commands
 from discord.ext import commands, tasks
 
+from core.text import plain
+
 from .resolver import resolve_audience
 from .service import IdentityService, MuteStore
 
@@ -58,9 +60,9 @@ class IdentityCog(commands.Cog):
         if self.service is None or not self.service.ready:
             return None
         person = self.service.directory.find(jellyfin_user_id, seerr_user_id)
-        if not person or not person.verified or person.discord_id in self.mutes.muted():
+        if not person or not person.mention_id or person.mention_id in self.mutes.muted():
             return None
-        return person.discord_id
+        return person.mention_id
 
     # ------------------------------------------------------------ refresh
 
@@ -102,8 +104,8 @@ class IdentityCog(commands.Cog):
             view = self.link_view("Gérer dans Jellyfin")
         elif person:
             embed.description = (
-                f"🟡 Reconnu via ton profil Seerr (**{person.name or 'inconnu'}**) : "
-                "tu peux être mentionné, mais rien d'autre.\n\n" + LINK_HELP
+                f"🟡 Ton Discord est indiqué dans le profil Seerr **{plain(person.name) or 'inconnu'}**, "
+                "mais il n'est pas lié : tu ne reçois ni mention ni MP.\n\n" + LINK_HELP
             )
             embed.color = 0xE5A65A
             view = self.link_view()
@@ -124,8 +126,8 @@ class IdentityCog(commands.Cog):
         muted = etat.value == "off"
         self.mutes.set_muted(str(interaction.user.id), muted)
         message = ("🔕 Tu ne recevras plus ni mention ni MP pour les sorties." if muted
-                   else "🔔 Tu seras mentionné quand un média que tu suis est disponible, "
-                        "et prévenu en MP pour tes demandes (si ton compte est lié, voir `/lier`).")
+                   else "🔔 Si ton compte est lié (voir `/lier`), tu seras mentionné quand un média que tu suis "
+                        "est disponible, et prévenu en MP pour tes demandes.")
         await interaction.response.send_message(message, ephemeral=True)
 
 

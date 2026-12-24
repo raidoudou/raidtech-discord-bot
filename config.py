@@ -70,7 +70,7 @@ class IdentityConfig:
 
     Verified links come from the same chain as Raidtech RPC and JellyfinSecurity:
     Discord ID → Authentik Discord source → Authentik uid → TwoFactorAuth SsoLinks → Jellyfin user.
-    The Discord ID typed in Seerr is used as an unverified fallback, for mentions only.
+    The Discord ID typed in Seerr is unverified: /lier shows it as a hint, it is never mentioned.
     """
     data_dir: Path
     refresh_seconds: int

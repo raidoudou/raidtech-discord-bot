@@ -53,7 +53,7 @@ def test_directory_merges_every_link_source():
     alice = d.find(jellyfin_user_id="AAAA-1111")
     assert (alice.discord_id, alice.verified, alice.seerr_user_id, alice.name) == ("111", True, 1, "Alice")
     bob = d.find(seerr_user_id=2)
-    assert (bob.discord_id, bob.verified) == (BOB, False)  # Seerr only: mentions, nothing else
+    assert (bob.discord_id, bob.verified) == (BOB, False)  # Seerr only: a hint for /lier, nothing else
     carol = d.find(jellyfin_user_id="cccc3333")
     assert (carol.discord_id, carol.verified, carol.seerr_discord_ids) == ("333", True, ["999"])  # verified wins
     mallory = d.find(seerr_user_id=3)
@@ -71,8 +71,8 @@ def test_resolve_audience_dedupes_mutes_and_counts_unlinked():
         {"jellyfin_user_id": "dddd4444", "seerr_user_id": None, "reasons": ["watching"]},
     ]
     mentions, unlinked = resolve_audience(directory(), audience, muted={"333"})
-    assert mentions == [("111", ["requested", "watching"]), (BOB, ["watchlist"])]
-    assert unlinked == 1
+    assert mentions == [("111", ["requested", "watching"])]
+    assert unlinked == 2  # nobody known, and Bob: his Discord ID is only typed in Seerr
 
 
 def test_mute_store(tmp_path):
@@ -192,3 +192,23 @@ def test_free_text_typed_as_discord_id_in_seerr_is_ignored(typed):
     d = build_directory({}, {}, [{"id": 5, "name": "Dave", "jellyfin_user_id": None, "discord_ids": [typed]}])
     assert d.find(seerr_user_id=5).discord_id is None
     assert resolve_audience(d, [{"seerr_user_id": 5, "reasons": ["requested"]}], set()) == ([], 1)
+
+
+def test_lier_tells_a_seerr_only_member_that_nothing_is_active(tmp_path):
+    cog = IdentityCog(SimpleNamespace(settings=SimpleNamespace(identity=SimpleNamespace(link_url=None))))
+    cog.service = SimpleNamespace(ready=True, directory=directory())
+    cog.mutes = MuteStore(tmp_path / "identity.db")
+    sent = []
+
+    async def send_message(**kwargs):
+        sent.append(kwargs["embed"].description)
+
+    def lier(user_id):
+        interaction = SimpleNamespace(user=SimpleNamespace(id=int(user_id)),
+                                      response=SimpleNamespace(send_message=send_message))
+        asyncio.run(IdentityCog.lier.callback(cog, interaction))
+        return sent[-1]
+
+    assert "tu ne reçois ni mention ni MP" in lier(BOB)
+    assert "✅ Lié au compte Jellyfin **Alice**" in lier("111")
+    cog.mutes.close()

@@ -62,6 +62,11 @@ class Person:
     seerr_discord_ids: list[str] = field(default_factory=list)  # what Seerr currently stores
 
     @property
+    def mention_id(self) -> str | None:
+        """Discord ID the bot may mention or message: verified only, anyone can type any ID in Seerr."""
+        return self.discord_id if self.verified else None
+
+    @property
     def level(self) -> str:
         if self.verified:
             return "verified"
@@ -166,11 +171,11 @@ def resolve_audience(directory: Directory, audience: list[dict], muted: set[str]
     unlinked = 0
     for entry in audience:
         person = directory.find(entry.get("jellyfin_user_id"), entry.get("seerr_user_id"))
-        if not person or not person.discord_id:
+        if not person or not person.mention_id:
             unlinked += 1
             continue
-        if person.discord_id in muted:
+        if person.mention_id in muted:
             continue
-        mentions.setdefault(person.discord_id, set()).update(entry.get("reasons") or [])
+        mentions.setdefault(person.mention_id, set()).update(entry.get("reasons") or [])
     ordered = sorted(mentions.items(), key=lambda item: item[0])
     return [(discord_id, sorted(reasons)) for discord_id, reasons in ordered], unlinked
